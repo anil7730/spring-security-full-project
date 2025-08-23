@@ -6,8 +6,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
-import java.util.Collections;
-import java.util.List;
+
 
 /**
  * Custom UserDetails implementation that wraps the Users entity
@@ -17,7 +16,7 @@ import java.util.List;
 public class UserPrinciples implements UserDetails {
     
     // The Users entity containing user information from database
-    private Users users;
+    private final Users users;
     
     /**
      * Constructor to create UserPrinciples from Users entity
