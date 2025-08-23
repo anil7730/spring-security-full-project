@@ -23,51 +23,112 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+/**
+ * Spring Security Configuration Class
+ * Configures JWT-based authentication, CORS, session management, and security filters
+ * Overrides default Spring Security configuration for stateless authentication
+ */
 @Configuration
-//overriding the default spring security using @EnableWebSecurity and SecurityFilterChain Bean
-@EnableWebSecurity
+@EnableWebSecurity  // Enables Spring Security web security features
 @RequiredArgsConstructor
 public class SecurityConfig {
+    
+    // Custom user details service for loading user information from database
     private final UserDetailsService userDetailsService;
+    
+    // JWT filter for processing authentication tokens on each request
     private final JwtFilter jwtFilter;
+    /**
+     * Main security filter chain configuration
+     * Configures authentication, authorization, CORS, CSRF, and session management
+     * @param http HttpSecurity object for configuration
+     * @return SecurityFilterChain configured security filter chain
+     * @throws Exception if configuration fails
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
-                // disable csrf for generating stateless tokens
+                // Disable CSRF protection for stateless JWT authentication
+                // CSRF is not needed for JWT as tokens are not stored in cookies
                 .csrf(AbstractHttpConfigurer::disable)
+                
+                // Enable CORS with default configuration (uses corsConfigurationSource bean)
                 .cors(Customizer.withDefaults())
-                //for authenticating the request if we are not specify this authentication is skipped
+                
+                // Configure URL-based authorization rules
                 .authorizeHttpRequests(request->request
-                        .requestMatchers("/register","/login").permitAll()
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll() // optional
+                        // Allow public access to registration and login endpoints
+                        .requestMatchers("/register","/login","/auth/login").permitAll()
+                        // Allow all OPTIONS requests for CORS preflight
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // All other requests require authentication
                         .anyRequest().authenticated())
-                //enabling the default form login page
-//                .formLogin(Customizer.withDefaults())
+                
+                // Set custom user details service for loading user information
                 .userDetailsService(userDetailsService)
-                //without this if we try to hit on postman it gets html form with this we get response
-//                .httpBasic(Customizer.withDefaults())
-                // it will generate new session every time after applying this comment formLogin method
+                
+                // Configure stateless session management (no server-side sessions)
+                // Each request must contain authentication information (JWT token)
                 .sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                
+                // Add JWT filter before Spring Security's default authentication filter
+                // This ensures JWT tokens are processed before standard authentication
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                
+                // Build and return the configured security filter chain
                 .build();
     }
 
+    /**
+     * Password encoder bean for hashing passwords
+     * Uses BCrypt with strength 12 for secure password hashing
+     * @return PasswordEncoder BCrypt password encoder
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
+        // BCrypt with strength 12 provides good security vs performance balance
         return new BCryptPasswordEncoder(12);
     }
+    
+    /**
+     * Authentication manager bean for handling authentication requests
+     * Used by AuthController for validating user credentials
+     * @param configuration AuthenticationConfiguration from Spring Security
+     * @return AuthenticationManager configured authentication manager
+     * @throws Exception if configuration fails
+     */
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
+        // Return the default authentication manager from Spring Security
         return configuration.getAuthenticationManager();
     }
+    
+    /**
+     * CORS configuration source for handling cross-origin requests
+     * Configures allowed origins, methods, headers, and credentials
+     * @return CorsConfigurationSource configured CORS settings
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("*")); // ⚠️ Use specific domains in production
+        
+        // Set allowed origins - specify exact domains for security
+        // Replace with your actual frontend domains in production
+        config.setAllowedOrigins(List.of("http://localhost:3000", "http://localhost:8080", "https://yourdomain.com"));
+        
+        // Set allowed HTTP methods for CORS requests
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
+        
+        // Set allowed headers - limited to essential headers for security
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+        
+        // Allow credentials (cookies, authorization headers) to be sent
         config.setAllowCredentials(true);
+        
+        // Cache preflight requests for 1 hour to improve performance
+        config.setMaxAge(3600L);
 
+        // Apply CORS configuration to all endpoints
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
